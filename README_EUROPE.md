@@ -1,5 +1,9 @@
 # bayesgrid for Europe
 
+> **Based on the original [`bayesgrid`](https://github.com/HenriqueCaetano1/bayesgrid)** by
+> Henrique O. Caetano, Rahul K. Gupta and Carlos D. Maciel ([arXiv:2603.04393](https://arxiv.org/abs/2603.04393)).
+> The original README, with the Brazilian/American workflow, tutorials and gallery, is in [README.md](README.md).
+
 This branch adds a **European extension** to `bayesgrid`. It generates synthetic, probabilistic
 transmission and distribution grids (HV/EHV → MV → LV) that follow European conventions.
 It can train on open European data: SimBench, plus Enedis, Agence ORE and RTE/ODRE for France.
