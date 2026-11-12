@@ -1,24 +1,15 @@
 # bayesgrid for Europe
 
+> **Based on the original [`bayesgrid`](https://github.com/HenriqueCaetano1/bayesgrid)** by
+> Henrique O. Caetano, Rahul K. Gupta and Carlos D. Maciel ([arXiv:2603.04393](https://arxiv.org/abs/2603.04393)).
+> The original README, with the Brazilian/American workflow, tutorials and gallery, is in [README.md](README.md).
+
 This branch adds a **European extension** to `bayesgrid`. It generates synthetic, probabilistic
 transmission and distribution grids (HV/EHV → MV → LV) that follow European conventions.
 It can train on open European data: SimBench, plus Enedis, Agence ORE and RTE/ODRE for France.
 
-<<<<<<< HEAD
-> **Looking for European grids?** This fork's front page is [.github/README.md](.github/README.md) (European
-> extension). This file is the original bayesgrid README.
-
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python Version](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/downloads/)
-
-**`bayesgrid`** is an open-source Python toolbox for generating synthetic, probabilistic power transmission and distribution systems for any geographical location worldwide. 
-
-By integrating real-world street data from **OpenStreetMap (OSM)** with **Bayesian Hierarchical Models (BHM)**, `bayesgrid` overcomes the scarcity of public utility data. Unlike deterministic tools that output a single static grid, `bayesgrid` generates statistically rigorous *ensembles* of physically feasible networks, allowing researchers to accurately quantify uncertainty in modern power system studies.
-=======
 The original API is unchanged. Every new behaviour is opt-in through a `profile` argument.
 `profile=None` (the default) uses exactly the original Brazilian/American conventions.
->>>>>>> ff902497a128108b465edbc1719121327125c25c
 
 ---
 
