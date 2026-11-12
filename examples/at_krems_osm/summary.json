@@ -1,0 +1,32 @@
+{
+  "id": "at_krems_osm",
+  "country": "AT",
+  "label": "Krems an der Donau, Austria (OSM extract 2011)",
+  "area": "urban",
+  "point": null,
+  "dist_m": null,
+  "source": "krems.osm.gz",
+  "buses": 756,
+  "lv_buses": 436,
+  "mv_buses": 274,
+  "hv_ehv_buses": 46,
+  "mv_kv": [
+    20.0
+  ],
+  "transmission_kv": [
+    110.0
+  ],
+  "primaries": 6,
+  "mv_lv_substations": 98,
+  "median_mv_lv_kva": 100.0,
+  "mv_km": 54.327214105852654,
+  "lv_km": 23.184894992106024,
+  "hv_ehv_km": 11.644836168334697,
+  "customers": 1455,
+  "generators": 0,
+  "load_mw": 2.7914889160688134,
+  "converged": true,
+  "lv_vmin_pu": 0.9639726653467717,
+  "max_mvlv_loading_pct": 96.88802410775736,
+  "seconds": 25.5
+}

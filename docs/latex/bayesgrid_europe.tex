@@ -1,0 +1,479 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx}
+\usepackage[table]{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{caption,subcaption}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{siunitx}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[nameinlink]{cleveref}
+
+\graphicspath{{../../examples/}}
+\emergencystretch=3em
+\sisetup{group-separator={\,},detect-all}
+
+\definecolor{codebg}{gray}{0.96}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{gray!40},
+        breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,
+        keywordstyle=\color{blue!60!black}\bfseries,commentstyle=\color{green!40!black},
+        stringstyle=\color{red!50!black},language=Python,xleftmargin=2pt,xrightmargin=2pt}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\bg}{\texttt{bayesgrid}}
+
+\title{\bg{} for Europe\\[4pt]
+\large Probabilistic synthetic transmission--distribution grids with European conventions,\\
+trained on open European data}
+\author{Extension of \bg{} (Caetano, Gupta, Maciel) --- technical documentation}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\bg{} builds synthetic, probabilistic power grids for any region of the world. It takes the street
+topology from OpenStreetMap (OSM) and assigns electrical and reliability parameters with Bayesian
+hierarchical models. The original release encodes the conventions of the utility data it was trained
+on: 60\,Hz, 13.8\,kV feeders with single-phase laterals, 127/220\,V secondaries and North-American
+transmission voltages. This document describes an extension that builds European systems instead.
+These have 50\,Hz; 400/230\,V four-wire LV networks supplied by MV/LV substations; three-phase MV at the
+national voltage level; and ENTSO-E transmission classes. Given an OSM region, the extension returns
+the whole transmission--distribution system as a single \texttt{pandapower} network. Its Bayesian
+models are retrained on open European data (SimBench). For France, it can also use Enedis/ORE network
+topology, RTE transmission lines and Enedis quality-of-supply statistics. All new behaviour is opt-in
+through a \emph{grid profile}. The default reproduces the original package exactly.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%===========================================================================
+\section{Motivation: why American grids do not fit Europe}
+%===========================================================================
+
+Distribution systems in the Americas and in Europe differ in their basic structure, not only in
+their nominal voltages. \Cref{tab:conventions} lists the differences that matter for synthetic grid
+generation.
+
+\begin{table}[h]
+\centering\small
+\caption{Conventions of the original package versus the European extension.}
+\label{tab:conventions}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Original (\code{profile=None}, ``BR'') & European profiles (\code{"FR"}, \code{"DE"}, \dots) \\
+\midrule
+Frequency & 60\,Hz (OpenDSS default) & 50\,Hz (EN~50160) \\
+LV & 127/220\,V, stored as \SI{0.127}{kV} line-to-neutral & 400/230\,V three-phase four-wire (IEC~60038), stored as \SI{0.4}{kV} line-to-line \\
+MV & \SI{13.8}{kV} everywhere & national level: FR 20, DE 10/20, IT 15/20, ES 20, NL 10, UK 11\,kV, \dots; or the OSM tag of the primary substation \\
+MV laterals & single- and two-phase, single-phase MV/LV transformers & always three-phase three-wire; three-phase Dyn MV/LV transformers \\
+MV/LV split & degree-1 street chains become LV; one \SI{630}{kVA} transformer per junction & secondary substations placed by LV-feeder radius; \SIrange{50}{1000}{kVA} sized from the coincident customer peak \\
+Phase model & graph-consistent scan (descendant phases $\subseteq$ ancestor phases) & every network bus is ABC; customers are single- or three-phase at the service point \\
+Transmission & 69/115/138/161/230/345/500\,kV & ENTSO-E classes per country (FR 63/90/225/400, DE 110/220/380, UK 33/66/132/275/400\,kV, \dots) \\
+Line types & \code{NAYY 4x50 SE} / \code{4x150 SE} for every level & urban cable versus rural overhead, per country and level \\
+Training data & Brazilian utility & SimBench (DE); Enedis/ORE/RTE (FR) for topology and calibration \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%===========================================================================
+\section{Architecture}
+%===========================================================================
+
+The extension adds the following modules to the package:
+
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[\code{regions.py}] \code{GridProfile} and its catalogue: 28 European countries plus the generic
+  \code{EU} profile and the legacy \code{BR} profile. Each profile holds the voltage levels, line and
+  transformer parameter tables, line types, planning rules and phase conventions.
+\item[\code{european.py}] Distribution builder: radial MV feeders, MV/LV secondary-substation
+  placement and LV networks. Transmission builder: station clustering, voltage-class snapping,
+  HV/MV coupling, power plants and grid equivalents. Bayesian sampling on European grids and
+  reliability calibration.
+\item[\code{osm\_local.py}] Pure-Python OSM XML reader for offline extracts. It needs neither
+  \code{osmnx} nor an internet connection.
+\item[\code{exporters\_eu.py}] 50\,Hz OpenDSS and \texttt{pandapower} writers.
+\item[\code{data/}] Loaders for open data: SimBench training tables, an Opendatasoft client,
+  Enedis/ORE distribution layers (real-topology builder and calibration statistics), RTE transmission
+  lines and Enedis reliability indicators.
+\item[\code{plotting\_eu.py}, \code{trace\_io.py}] Geographic plots and summaries; portable trace
+  storage.
+\end{description}
+
+The original entry points accept an optional \code{profile} argument and dispatch to the European
+code when it is given:
+\begin{itemize}[nosep]
+\item \code{create\_osm\_pandapower\_network},
+\item \code{create\_multi\_feeder\_network},
+      \code{apply\_voltage\_levels};
+\item \code{build\_transmission\_generation\_network};
+\item \code{generate\_and\_save\_full\_system\_data}, \code{save\_synthetic\_network}.
+\end{itemize}
+
+\subsection{Grid profiles}
+A profile is an immutable dataclass. The most important fields are:
+\begin{itemize}[nosep]
+\item \code{f\_hz}, \code{lv\_kv}, \code{lv\_ln\_kv}, \code{mv\_kv}, \code{mv\_kv\_options},
+      \code{hv\_kv\_options}, \code{ehv\_kv\_options};
+\item \code{line\_std\_types} for each of \{MV, LV\}\,$\times$\,\{urban, rural\}, plus custom types
+      such as the French \code{HTA\_Al\_3x240\_souterrain} and \code{BT\_Torsade\_3x70+54.6\_aerien};
+\item overhead and cable parameter tables per voltage class, and transformer bands;
+\item planning rules: \code{lv\_radius\_urban\_m}, \code{lv\_radius\_rural\_m}, customer density
+      per km of street, \code{connection\_peak\_kw}, \code{coincidence\_inf}, available MV/LV
+      transformer sizes, \code{street\_km\_per\_primary};
+\item \code{single\_phase\_max\_kva}, the largest single-phase service connection. It is 4.6\,kVA in
+      Germany (VDE-AR-N~4100) and 12\,kVA for French \emph{monophas\'e} contracts.
+\end{itemize}
+Custom profiles are derived with \code{get\_profile("FR").with\_overrides(...)} and registered with
+\code{register\_profile}.
+
+%===========================================================================
+\section{From an OSM region to a whole system}
+%===========================================================================
+
+\Cref{alg:pipeline} summarises \code{create\_european\_network}. The street graph and power objects
+come either from live OSM (via \code{osmnx}) or from a local extract (\code{osm\_file=}). The rest
+of the pipeline is identical for both sources.
+
+\begin{algorithm}[h]
+\caption{Whole-system generation for a region}\label{alg:pipeline}
+\KwIn{region $R$ (place, point+radius, bbox, or OSM extract); profile $\mathcal{P}$}
+\KwOut{pandapower network with transmission, MV and LV}
+$G \leftarrow$ drivable street graph of $R$, with edge lengths and geometries\;
+$\mathcal{S} \leftarrow$ \code{power=substation} objects in $R$; $L \leftarrow$ \code{power=line|cable} around $R$ (tower by tower)\;
+$\mathcal{S}_p \leftarrow$ primaries$(\mathcal{S}, L, \mathcal{P})$ \tcp*{\cref{sec:primaries}}
+\If{$\mathcal{S}_p=\emptyset$}{place $k=\max(1,\mathrm{round}(\ell(G)/\ell_p))$ synthetic primaries by weighted $k$-means on $G$}
+partition $G$ into a shortest-path forest rooted at $\mathcal{S}_p$ (one radial MV feeder per primary)\;
+\ForEach{feeder}{place MV/LV substations and grow LV networks (\cref{alg:secondary}); size transformers\;}
+build the transmission layer from $L$ (\cref{sec:transmission}); connect every primary through an HV/MV transformer\;
+add power plants; add one grid equivalent per separate part of the transmission grid\;
+\end{algorithm}
+
+\subsection{Primary (HV/MV) substations}\label{sec:primaries}
+Many OSM substations carry no voltage tag, and a large share of them are small MV/LV kiosks.
+Substations are therefore classified as follows:
+\begin{itemize}[nosep]
+\item \code{substation=minor\_distribution}, or LV-only voltages: secondary.
+\item \code{transmission}, \code{traction}, \code{industrial} and \code{converter}: excluded.
+\item Tagged MV-only: secondary or switching station. Tagged with an MV or HV level: primary.
+\item Untagged: primary only if an HV/EHV line ends within \SI{300}{m} of it; otherwise secondary.
+\end{itemize}
+Objects closer than \SI{500}{m} to each other are merged into one station. The MV level of each feeder
+is the station's OSM voltage tag when that value is a legitimate MV level of the profile, otherwise
+\code{profile.mv\_kv}.
+
+\subsection{MV/LV secondary substations and LV networks}
+A European LV network is a short, three-phase, radial network fed by one MV/LV substation, typically
+\SIrange{200}{600}{m} in radius. The SimBench LV grids, for example, have a median radius of about
+\SI{260}{m} and serve about 100 connections from \SI{630}{kVA} in urban areas.
+\Cref{alg:secondary} places substations greedily, with a radius $r$ that depends on whether the
+area is urban. The urban/rural decision uses the median street-segment length.
+
+\begin{algorithm}[h]
+\caption{Secondary-substation placement (radius cover)}\label{alg:secondary}
+\KwIn{radial MV tree $T$ rooted at primary $p$; street mesh $G$; radius $r$}
+\KwOut{secondaries $\Sigma$, LV area map $a(\cdot)$, LV branches $E_{LV}$}
+$d(v)\leftarrow$ cable distance from $p$ in $T$\;
+\ForEach{$u$ in nodes sorted by decreasing $d(u)$}{
+  \lIf{$u$ assigned}{continue}
+  $c\leftarrow u$; climb towards $p$ along $T$ while the parent is unassigned and the path length stays $\le r$\;
+  $\Sigma\leftarrow\Sigma\cup\{c\}$\;
+  Dijkstra from $c$ in $G$ through \emph{unassigned} nodes with distance $\le r$; assign the reached nodes to $c$ and add the shortest-path tree to $E_{LV}$\;
+}
+merge LV areas with fewer than 3 nodes into a neighbouring area if the link is shorter than $r/2$\;
+MV network $\leftarrow \bigcup_{s\in\Sigma}$ path$_T(p,s)$\;
+\end{algorithm}
+
+Every LV network is connected and radial. Its cable path from the transformer stays within $r$,
+or within $r$ plus the merged left-over. LV networks may extend in any street direction, including
+``upstream'' of the transformer. The MV and LV layers are two radial networks laid in the same
+street mesh, as in reality, and both follow the real street geometry.
+
+\paragraph{Customers and transformer sizing.} An OSM node represents a street segment, not one house.
+Each LV bus $b$ is assigned
+\begin{equation}
+  n_b=\max\Big(1,\ \mathrm{round}\big(\rho\sum_{e\ni b}\tfrac12\min(\ell_e,\ell_{\max})\big)\Big)
+\end{equation}
+customers, where $\rho$ is the profile density per km and $\ell_{\max}=\SI{250}{m}$. The cap
+prevents long rural roads between hamlets from counting as built-up. The coincident peak of $N$
+connections uses a Velander-type simultaneity factor:
+\begin{equation}\label{eq:coincidence}
+  P_{\text{peak}}(N)=N\,p_c\,g(N),\qquad g(N)=g_\infty+\frac{1-g_\infty}{\sqrt N},
+\end{equation}
+with $p_c=\SI{5}{kW}$ and $g_\infty=0.2$. The MV/LV transformer is the smallest standard rating with
+$P_{\text{peak}}/(\cos\varphi\,S_n)\le 0.8$. Transformer data follow EN~50588-1: $u_k=4\%$ up to
+\SI{630}{kVA}, then 6\%.
+
+\subsection{Transmission layer}\label{sec:transmission}
+OSM line ends that lie within \SI{250}{m} of each other are clustered into \emph{stations} with a
+union--find. Interior towers are never merged. One bus is created per (station, voltage) pair. Each
+OSM span becomes a line whose voltage is snapped to the nearest class of the profile; ways that carry
+several voltages create one line per voltage. Parallel \code{circuits} are merged into an equivalent
+branch, and 16.7\,Hz railway lines are dropped. Stations with several voltage levels are coupled by
+transformers from the profile bands, e.g.\ 400/225\,kV \SI{600}{MVA} or 225/63\,kV \SI{200}{MVA}.
+
+Each primary is looped into the nearest point of an HV line. This uses an HV bus at the substation,
+a short line (a cable if shorter than \SI{3}{km}) and a YNd HV/MV transformer (e.g.\ 110/20\,kV
+\SI{40}{MVA}, $u_k=16\%$). Power plants (\code{power=plant}) are attached through step-up
+transformers: thermal, hydro and nuclear plants become \code{gen} elements, and wind and solar
+become \code{sgen} elements. An OSM cut-out often contains lines that only meet outside the area.
+Each electrically separate part therefore gets its own grid equivalent at its highest-voltage,
+best-connected bus. Parts that supply nothing are removed.
+
+%===========================================================================
+\section{Bayesian models on European grids}
+%===========================================================================
+
+\subsection{Power and phase}
+In Europe every network bus is three-phase: MV is 3-wire and LV is 4-wire. Any customer phase
+category is therefore physically consistent at an LV bus, and the expensive graph-consistency scan
+of the original model is not needed. \code{BayesianPowerModel.generate\_european} draws the phase
+category and per-phase power of each \emph{connection} from the posterior predictive, using the
+training category order (A, B, C, AB, CA, BC, ABC). MV and transmission buses are ABC with no
+customer load.
+
+The trace is learned per service connection. For a bus with $n_b$ customers in an LV network of
+$N=\sum_b n_b$ customers, the sampled connection power $p$ is scaled as
+\begin{equation}
+  P_b = n_b\,g(N)\,p ,
+\end{equation}
+so that the LV network peaks at exactly the coincident demand used to size its transformer
+(\cref{eq:coincidence}). The phase unbalance of an aggregated bus shrinks like $1/\sqrt{n_b}$:
+\begin{equation}
+  s_{b,\phi}=\tfrac13+\big(s_\phi-\tfrac13\big)/\sqrt{n_b},
+\end{equation}
+where $s_\phi$ is the sampled share of phase $\phi$. Buses with $n_b>1$ are labelled ABC.
+
+\subsection{Line impedance}
+Separate gamma-mixture traces are used for MV and LV, with the original model structure: three
+components and zone-dependent weights, where the zone is the normalised hop distance from the source
+binned into 10 classes. MV line zones are measured from the primary. LV line zones are measured from
+the supplying MV/LV transformer, which is exactly how the training tables are built. Transmission
+lines keep deterministic class parameters.
+
+\subsection{Reliability}
+No open European source publishes per-bus interruption statistics. The frequency (negative binomial)
+and duration (hurdle--Weibull) models therefore keep their spatial structure, with more and longer
+interruptions further from the primary. They are rescaled to regional indices, such as Enedis
+\emph{crit\`ere~B} per d\'epartement or CEER SAIDI/SAIFI. Frequencies stay integer: they are thinned
+binomially when the target is lower ($\mathrm{Bin}(f,\lambda)$) and superposed with
+$\mathrm{Pois}(f(\lambda-1))$ when it is higher. Durations are scaled so that their mean over
+interrupted buses equals $\mathrm{SAIDI}/\mathrm{SAIFI}$.
+
+%===========================================================================
+\section{Data}
+%===========================================================================
+
+\subsection{SimBench (training)}
+SimBench~\cite{simbench} provides open German benchmark grids with realistic cables and loads. The
+four complete MV+LV grids \code{1-MVLV-\{rural,semiurb,urban,comm\}-all-0-sw} give
+\num{28847} customer buses, \num{30365} LV cable segments and 476 MV segments.
+\code{simbench\_training\_tables} produces the bus and line tables expected by the
+\code{preprocess\_*} functions. SimBench has no phase data, so phases are labelled with the German
+rule: a connection up to 4.6\,kVA is single-phase on a random phase, a larger one is balanced
+three-phase. Aggregating several connections on a bus then yields realistic multi-phase categories
+(\cref{tab:validation}).
+
+\subsection{French open data}
+Enedis and Agence ORE (all French DSOs) publish, under Licence Ouverte~2.0:
+\begin{itemize}[nosep]
+\item HTA and BT aerial and underground line geometries;
+\item HTA/BT substations (\emph{postes}) and HV/MV primaries (\emph{postes source});
+\item reliability indicators.
+\end{itemize}
+RTE publishes its line and substation layers on ODRE. The package provides the following:
+\begin{itemize}[nosep]
+\item \code{OpendatasoftClient}: Explore API v2.1 client with caching and dataset-id resolution by
+  catalog search.
+\item \code{fetch\_enedis\_layers} and \code{build\_enedis\_network}: a \emph{real-topology} French
+  MV/LV grid. Each poste HTA/BT becomes a transformer between its nearest HTA and BT nodes, and BT
+  nodes are assigned to postes by shortest BT cable path.
+\item \code{enedis\_structure\_stats}: LV radius per poste, underground shares and poste density,
+  used to calibrate a profile.
+\item \code{rte\_transmission\_graph}: RTE lines in the same graph format as OSM.
+\item \code{fetch\_enedis\_reliability} and \code{reliability\_targets\_from\_table}: SAIDI/SAIFI
+  targets for calibration.
+\end{itemize}
+
+%===========================================================================
+\section{Training and validation}
+%===========================================================================
+
+\begin{lstlisting}
+pip install -e ".[europe]"                         # simbench, requests
+python scripts/train_european_traces.py --quick    # ~30 min on 2 cores
+python scripts/train_european_traces.py --n-buses 8000 --n-lv-lines 8000 \
+       --draws 1000 --tune 1000 --chains 4 --cores 4   # production
+\end{lstlisting}
+
+Per-bus latent variables that are redrawn at generation time are dropped from the trace, and the
+posterior is stored in float32. Simplex variables stay float64 and normalised. The European traces
+total \SI{1.2}{MB}. The shipped traces come from the quick run (1500 buses, 2000 LV lines,
+2$\times$300 draws). \Cref{tab:validation} compares their posterior predictive with the training
+data.
+
+\begin{table}[h]
+\centering\small
+\caption{Posterior-predictive check of the shipped (quick) European traces: 5th, 50th and 95th percentiles.}
+\label{tab:validation}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Quantity & SimBench data & Generated \\
+\midrule
+MV $R_1$ [\si{\ohm/km}] & 0.078 / 0.253 / 0.594 & 0.087 / 0.269 / 0.614 \\
+MV $X_1$ [\si{\ohm/km}] & 0.094 / 0.119 / 0.372 & 0.097 / 0.122 / 0.384 \\
+LV $R_1$ [\si{\ohm/km}] & 0.127 / 0.207 / 0.207 & 0.125 / 0.204 / 0.209 \\
+Connection power [kW] & 1.0 / 3.0 / 11.0 & 2.4 / 4.6 / 9.7 \\
+Phase share A/B/C/ABC/2-ph [\%] & 25 / 25 / 24 / 21 / 5 & 25 / 25 / 24 / 19 / 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The power and phase model converged ($\hat R_{\max}=1.02$, no divergences), and so did the MV $R_1$
+model ($\hat R_{\max}=1.01$). The MV $X_1$ and LV models show high $\hat R$. The LV catalogue has only
+two cable types and a nearly constant reactance, so the three-component mixture is not identifiable.
+The predictive distributions are nevertheless accurate. The global ``potential power'' per category,
+inherited from the original model, reproduces the median but under-disperses the tails. Retrain with
+production settings before publishing results.
+
+%===========================================================================
+\section{Example systems}
+%===========================================================================
+
+\Cref{fig:bayreuth,fig:krems,fig:andorra,fig:voltage} show whole systems built from real OSM extracts
+dated 2011--2013. The extracts come from the GraphHopper test suite; map data \textcopyright{}
+OpenStreetMap contributors, ODbL. They were produced with
+\code{scripts/generate\_country\_examples.py --offline}; without \code{--offline}, the script builds
+17 areas in 15 countries from live OSM. \Cref{tab:examples} summarises them. Peak load and voltages
+refer to realisation~0 at coincident peak, solved with a balanced Newton--Raphson power flow.
+
+\begin{table}[h]
+\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\caption{Example systems (realisation 0). Trafo load is the maximum MV/LV transformer loading.}
+\label{tab:examples}
+\begin{tabular}{@{}lcccrrrrrcr@{}}
+\toprule
+Region & Prof. & HV kV & Prim. & MV/LV & MV km & LV km & Cust. & MW & $V_{\min}^{LV}$ pu & Trafo \% \\
+\midrule
+North Bayreuth (DE) & DE & 110 & 2 & 123 & 115 & 83 & 3085 & 5.4 & 0.936 & 108\\
+Krems an der Donau (AT) & AT & 110 & 6 & 98 & 54 & 23 & 1455 & 2.8 & 0.964 & 97\\
+Andorra la Vella (AD) & EU & 150 & 1 & 71 & 40 & 22 & 1373 & 2.6 & 0.962 & 90\\
+Monaco (MC) & FR & -- & 1 & 64 & 29 & 23 & 1451 & 2.7 & 0.965 & 100\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth]{de_bayreuth_osm/map.png}
+\caption{North Bayreuth, Germany (DE profile). Left: whole system, with the 110\,kV lines tower by
+tower and two HV/MV primaries looped in. Right: 20\,kV MV feeders, 123 MV/LV substations and the LV
+networks along the streets.}
+\label{fig:bayreuth}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth]{at_krems_osm/map.png}
+\caption{Krems an der Donau, Austria (AT profile).}
+\label{fig:krems}
+\vspace{1em}
+\includegraphics[width=\linewidth]{ad_andorra_osm/map.png}
+\caption{Andorra la Vella (generic EU profile). The 150\,kV interconnection follows the valley.}
+\label{fig:andorra}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.32\linewidth}\includegraphics[width=\linewidth]{de_bayreuth_osm/voltage.png}\caption{North Bayreuth}\end{subfigure}
+\begin{subfigure}{0.32\linewidth}\includegraphics[width=\linewidth]{at_krems_osm/voltage.png}\caption{Krems}\end{subfigure}
+\begin{subfigure}{0.32\linewidth}\includegraphics[width=\linewidth]{mc_monaco_osm/voltage.png}\caption{Monaco}\end{subfigure}
+\caption{Voltage magnitude of one Bayesian realisation at coincident peak.}
+\label{fig:voltage}
+\end{figure}
+
+%===========================================================================
+\section{Usage}
+%===========================================================================
+
+\subsection{Whole system from a region}
+\begin{lstlisting}
+import bayesgrid as bg
+
+# live OSM (needs Overpass/Nominatim)
+net, info = bg.create_european_network("Bayreuth, Germany", query_type="city", profile="DE")
+net, info = bg.create_european_network((45.764, 4.836), "point", dist=1500, profile="FR")
+# offline OSM extract, e.g. osmium extract -b W,S,E,N country.osm.pbf -o area.osm
+net, info = bg.create_european_network(None, osm_file="area.osm.gz", profile="DE")
+
+samples = bg.generate_european_samples(net, n_samples=100, profile="DE",
+                                       reliability_targets=dict(saifi=0.3, saidi=15),
+                                       output_prefix="area")
+bg.save_european_network(net, samples, "area_pp",  fmt="pandapower", profile="DE")
+bg.save_european_network(net, samples, "area_dss", fmt="opendss",    profile="DE")
+bg.plot_european_network(net); print(bg.network_summary(net))
+\end{lstlisting}
+
+\subsection{Original API with a profile}
+\begin{lstlisting}
+net, G, subs, feeders = bg.create_multi_feeder_network((48.85, 2.35), "point", 1500, profile="FR")
+net, G_t = bg.build_transmission_generation_network(net, dist_radius=15000, profile="FR")
+bg.generate_and_save_full_system_data(net, n_samples=100, output_prefix="paris", profile="FR")
+\end{lstlisting}
+
+\subsection{Real French topology}
+\begin{lstlisting}
+from bayesgrid.data.enedis import fetch_enedis_layers, build_enedis_network
+from bayesgrid.data.rte import fetch_rte_layers, rte_transmission_graph
+from bayesgrid.european import build_european_transmission
+
+layers = fetch_enedis_layers(dict(north=48.85, south=48.83, east=2.27, west=2.24))
+net = build_enedis_network(layers, profile="FR")
+G_rte = rte_transmission_graph(fetch_rte_layers(dict(north=48.95, south=48.75, east=2.45, west=2.05)))
+net, _ = build_european_transmission(net, profile="FR", G_trans=G_rte)
+\end{lstlisting}
+
+\subsection{Exports}
+The OpenDSS writer sets \code{DefaultBaseFrequency=50} and \code{basefreq}. MV and LV branches are
+three-phase, with the phase matrix built from $Z_1$ and a level-specific $Z_0/Z_1$ ratio (2.5 for
+MV, 3 for LV). Transformers are Delta--Wye grounded (MV/LV), Wye--Delta (HV/MV) or Wye--Wye.
+Customers are single-phase line-to-neutral loads at \SI{0.2309}{kV}. A \code{buscoords.csv} and a
+\code{busmap.csv} are written alongside. The \texttt{pandapower} writer creates asymmetric or
+balanced loads at 50\,Hz and adds zero-sequence data, so that \code{runpp\_3ph} works on distribution
+networks.
+
+%===========================================================================
+\section{Limitations}
+%===========================================================================
+\begin{itemize}[nosep]
+\item The quality of the topology depends on OSM tagging. Untagged primaries and missing lines are
+  handled heuristically. For France, prefer the Enedis/ORE and RTE layers.
+\item Meshed LV operation (some city centres) and normally-open points are not modelled. MV and LV
+  are radial.
+\item The electrical tables are typical engineering values, not data for specific assets.
+\item The phase labels in SimBench are rule-based, and reliability uses calibrated legacy traces.
+\item The power model's global ``potential power'' under-disperses the tails of the connection
+  power.
+\end{itemize}
+
+\begin{thebibliography}{9}\small
+\bibitem{bayesgrid} H.\,O.~Caetano, R.\,K.~Gupta, C.\,D.~Maciel, ``bayesgrid: An open-source Python tool for generating probabilistic synthetic transmission-distribution grids using Bayesian hierarchical models,'' arXiv:2603.04393, 2026.
+\bibitem{simbench} S.~Meinecke \emph{et al.}, ``SimBench---A benchmark dataset of electric power systems to compare innovative solutions based on power flow analysis,'' \emph{Energies}, 13(12):3290, 2020.
+\bibitem{pandapower} L.~Thurner \emph{et al.}, ``pandapower---An open-source Python tool for convenient modeling, analysis, and optimization of electric power systems,'' \emph{IEEE Trans. Power Syst.}, 33(6):6510--6521, 2018.
+\bibitem{pymc} O.~Abril-Pla \emph{et al.}, ``PyMC: a modern, and comprehensive probabilistic programming framework in Python,'' \emph{PeerJ Computer Science}, 9:e1516, 2023.
+\bibitem{nuts} M.\,D.~Hoffman, A.~Gelman, ``The No-U-Turn sampler,'' \emph{J. Mach. Learn. Res.}, 15:1593--1623, 2014.
+\bibitem{osmnx} G.~Boeing, ``OSMnx: New methods for acquiring, constructing, analyzing, and visualizing complex street networks,'' \emph{Comput. Environ. Urban Syst.}, 65:126--139, 2017.
+\bibitem{opendss} R.\,C.~Dugan, T.\,E.~McDermott, ``An open source platform for collaborating on smart grid research,'' IEEE PES General Meeting, 2011.
+\bibitem{std} EN~50160 (voltage characteristics), IEC~60038 (standard voltages), EN~50588-1 (MV/LV transformers), VDE-AR-N~4100 (LV connection rules).
+\bibitem{opendata} Enedis Open Data (data.enedis.fr), Agence ORE (opendata.agenceore.fr), ODRE/RTE (odre.opendatasoft.com); Licence Ouverte~2.0. OpenStreetMap data \textcopyright{} OpenStreetMap contributors, ODbL.
+\end{thebibliography}
+
+\end{document}

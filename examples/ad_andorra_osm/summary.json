@@ -1,0 +1,35 @@
+{
+  "id": "ad_andorra_osm",
+  "country": "EU",
+  "label": "Andorra la Vella, Andorra (OSM extract 2013)",
+  "area": "urban",
+  "point": [
+    42.5075,
+    1.5218
+  ],
+  "dist_m": 2500,
+  "source": "andorra.osm.gz",
+  "buses": 1336,
+  "lv_buses": 437,
+  "mv_buses": 239,
+  "hv_ehv_buses": 660,
+  "mv_kv": [
+    20.0
+  ],
+  "transmission_kv": [
+    150.0
+  ],
+  "primaries": 1,
+  "mv_lv_substations": 71,
+  "median_mv_lv_kva": 100.0,
+  "mv_km": 39.55390898815388,
+  "lv_km": 21.89268584280906,
+  "hv_ehv_km": 121.93839471767257,
+  "customers": 1373,
+  "generators": 0,
+  "load_mw": 2.6156585372059284,
+  "converged": true,
+  "lv_vmin_pu": 0.9617906175294411,
+  "max_mvlv_loading_pct": 89.98972126166306,
+  "seconds": 29.4
+}

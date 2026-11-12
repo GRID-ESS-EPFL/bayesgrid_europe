@@ -1,0 +1,51 @@
+{
+  "args": {
+    "out": "src/bayesgrid/traces/eu",
+    "bus_table": "/home/claude/sb_bus.csv",
+    "line_table": "/home/claude/sb_line.csv",
+    "simbench_codes": null,
+    "phase_profile": "DE",
+    "n_buses": 1500,
+    "n_lv_lines": 2000,
+    "draws": 300,
+    "tune": 300,
+    "chains": 2,
+    "cores": 2,
+    "seed": 42,
+    "jitter": 0.01,
+    "only": [
+      "power",
+      "mv",
+      "lv"
+    ],
+    "quick": true
+  },
+  "n_bus_rows": 28847,
+  "n_line_rows": 30841,
+  "power": {
+    "n": 1498,
+    "seconds": 768.9,
+    "phase_share": {
+      "B": 0.2603,
+      "A": 0.2557,
+      "C": 0.2457,
+      "ABC": 0.2049,
+      "AB": 0.014,
+      "CA": 0.0113,
+      "BC": 0.008
+    },
+    "mean_kw": 3.987316421895861
+  },
+  "mv": {
+    "n": 476,
+    "seconds": 16.0,
+    "r1_mean": 0.31104375305859966,
+    "x1_mean": 0.14867725776337468
+  },
+  "lv": {
+    "n": 2000,
+    "seconds": 65.9,
+    "r1_mean": 0.17240580002582434,
+    "x1_mean": 0.08015211131792124
+  }
+}

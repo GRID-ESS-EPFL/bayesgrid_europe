@@ -1,0 +1,30 @@
+{
+  "id": "mc_monaco_osm",
+  "country": "FR",
+  "label": "Monaco (OSM extract)",
+  "area": "urban",
+  "point": null,
+  "dist_m": null,
+  "source": "monaco.osm.gz",
+  "buses": 706,
+  "lv_buses": 463,
+  "mv_buses": 243,
+  "hv_ehv_buses": 0,
+  "mv_kv": [
+    20.0
+  ],
+  "transmission_kv": [],
+  "primaries": 1,
+  "mv_lv_substations": 64,
+  "median_mv_lv_kva": 100.0,
+  "mv_km": 28.747292531507618,
+  "lv_km": 22.83186799075753,
+  "hv_ehv_km": 0.0,
+  "customers": 1451,
+  "generators": 0,
+  "load_mw": 2.688669495722962,
+  "converged": true,
+  "lv_vmin_pu": 0.96521417027376,
+  "max_mvlv_loading_pct": 100.32907936067932,
+  "seconds": 25.6
+}

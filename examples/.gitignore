@@ -1,0 +1,4 @@
+# regenerable bulk outputs (run scripts/generate_country_examples.py)
+*/samples_*.csv
+*/pandapower/
+*/opendss/
